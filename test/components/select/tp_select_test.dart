@@ -1,6 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
+import '../../support/tp_test_widgets.dart';
 import 'package:shared_ui/shared_ui.dart';
 
 Widget _wrap(Widget child) {
@@ -276,5 +276,141 @@ void main() {
         );
       },
     );
+  });
+
+  group('TpSelect error state', () {
+    Color triggerBorderColor(WidgetTester tester, ColorScheme scheme) {
+      final box = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byType(GestureDetector),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      final decoration = box.decoration! as BoxDecoration;
+      return (decoration.border! as Border).top.color;
+    }
+
+    testWidgets('hasError draws the error-colored trigger border', (
+      tester,
+    ) async {
+      final scheme = ColorScheme.fromSeed(seedColor: Colors.orange);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(colorScheme: scheme, useMaterial3: true),
+          home: TpTheme(
+            data: TpThemeData.fromColorScheme(scheme, scale: 1.0),
+            child: Scaffold(
+              body: TpSelect<String>(
+                items: const ['alpha', 'beta'],
+                itemLabel: (item) => item,
+                hasError: true,
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(triggerBorderColor(tester, scheme), scheme.error);
+    });
+
+    testWidgets('default trigger border is not the error color', (
+      tester,
+    ) async {
+      final scheme = ColorScheme.fromSeed(seedColor: Colors.orange);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(colorScheme: scheme, useMaterial3: true),
+          home: TpTheme(
+            data: TpThemeData.fromColorScheme(scheme, scale: 1.0),
+            child: Scaffold(
+              body: TpSelect<String>(
+                items: const ['alpha', 'beta'],
+                itemLabel: (item) => item,
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(triggerBorderColor(tester, scheme), isNot(scheme.error));
+    });
+  });
+
+  group('TpSelect long labels', () {
+    const longName = 'deepseek-v4-pro[1m]-a-very-long-model-name-overflow';
+
+    testWidgets('closed header shows a Tooltip with the full item label', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          SizedBox(
+            width: 160,
+            child: TpSelect<String>(
+              items: const [longName],
+              initialItem: longName,
+              searchable: false,
+              itemLabel: (item) => item,
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      final tooltip = find.byType(Tooltip);
+      expect(tooltip, findsOneWidget);
+      expect(tester.widget<Tooltip>(tooltip).message, longName);
+    });
+
+    testWidgets('short header item does not show a Tooltip', (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          SizedBox(
+            width: 240,
+            child: TpSelect<String>(
+              items: const ['sonnet'],
+              initialItem: 'sonnet',
+              searchable: false,
+              itemLabel: (item) => item,
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(Tooltip), findsNothing);
+    });
+
+    testWidgets('long open-menu row shows a Tooltip with the full label', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          SizedBox(
+            width: 160,
+            child: TpSelect<String>(
+              items: const ['sonnet', longName],
+              searchable: false,
+              itemLabel: (item) => item,
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byType(TpSelect<String>));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Tooltip), findsWidgets);
+      final messages = tester
+          .widgetList<Tooltip>(find.byType(Tooltip))
+          .map((t) => t.message)
+          .toList();
+      expect(messages, contains(longName));
+    });
   });
 }

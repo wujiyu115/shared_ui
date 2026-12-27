@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
+import '../../support/tp_test_widgets.dart';
 import 'package:shared_ui/shared_ui.dart';
 
 void main() {
@@ -102,6 +102,36 @@ void main() {
       decoration.contentPadding,
       kTpTextareaContentPadding,
     );
+  });
+
+  testWidgets('keeps a multiline hint inside the outline', (tester) async {
+    const hint = '{\n  "Accept": "application/json",\n'
+        '  "User-Agent": "my-cli",\n'
+        '  "ChatGPT-Account-Id": "{accountId}"\n}';
+    await tester.pumpWidget(
+      wrap(
+        const Padding(
+          padding: EdgeInsets.all(20),
+          child: TpTextarea(
+            minHeight: 90,
+            maxHeight: 180,
+            decoration: InputDecoration(hintText: hint),
+          ),
+        ),
+      ),
+    );
+
+    final field = tester.getRect(find.byType(TpTextarea));
+    final hintRect = tester.getRect(find.text(hint));
+    // Regression: a hint taller than the field used to be shifted above the
+    // outline (the decorator treats it as overflow), hiding the first lines.
+    expect(hintRect.top, greaterThan(field.top));
+    expect(hintRect.bottom, lessThanOrEqualTo(field.bottom));
+    expect(hintRect.height, lessThan(field.height));
+    final decoration = tester
+        .widget<TextField>(find.byType(TextField))
+        .decoration!;
+    expect(decoration.hintMaxLines, isNotNull);
   });
 
   testWidgets('focus border matches single-line outline inputs', (tester) async {

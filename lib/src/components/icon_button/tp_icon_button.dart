@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/tp_theme.dart';
+import '../hover/tp_hover.dart';
 
 /// Compact icon control for toolbars and list rows: square hit target, rounded
 /// ink splash (AppFlowy-style).
@@ -10,6 +11,18 @@ class TpIconButton extends StatelessWidget {
 
   /// Dense toolbar preset (file tree header, terminal tabs, etc.).
   static const double kCompactSize = 28;
+
+  /// Mobile title-bar / drawer controls — Material minimum tap target.
+  static const double kMobileTapSize = 48;
+
+  /// Vertical padding used by home title-bar chips (home pill / workspace tabs).
+  static const double kChromeChipVerticalPadding = 6;
+
+  /// Hit target matching home title-bar tab chip outer height
+  /// (`md` icon + chip padding + 1px border each side). Use for back / menu /
+  /// bell / settings chrome so controls align with tabs.
+  static double chromeAlignedSize(BuildContext context) =>
+      context.tpIconSizes.md + 2 * kChromeChipVerticalPadding + 2;
 
   const TpIconButton({
     super.key,
@@ -24,6 +37,7 @@ class TpIconButton extends StatelessWidget {
     this.color,
     this.backgroundColor,
     this.enabled = true,
+    this.selected = false,
   }) : assert(icon != null || iconWidget != null);
 
   final IconData? icon;
@@ -37,6 +51,7 @@ class TpIconButton extends StatelessWidget {
   final Color? color;
   final Color? backgroundColor;
   final bool enabled;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -48,9 +63,20 @@ class TpIconButton extends StatelessWidget {
     final Color effectiveColor;
     if (!enabled) {
       effectiveColor = cs.onSurface.withValues(alpha: 0.38);
+    } else if (color != null) {
+      effectiveColor = color!;
+    } else if (selected) {
+      effectiveColor = cs.primary;
     } else {
-      effectiveColor = color ?? cs.onSurface;
+      effectiveColor = cs.onSurface;
     }
+
+    final Color? fill = backgroundColor ??
+        (selected ? cs.primary.withValues(alpha: 0.16) : null);
+
+    final Border? border = selected
+        ? Border.all(color: cs.primary.withValues(alpha: 0.28))
+        : null;
     final radius = BorderRadius.circular(borderRadius);
 
     Widget iconChild =
@@ -59,20 +85,17 @@ class TpIconButton extends StatelessWidget {
       iconChild = Opacity(opacity: 0.38, child: iconChild);
     }
 
-    Widget ink = Ink(
+    Widget ink = TpHover(
       width: size,
       height: size,
-      decoration: BoxDecoration(borderRadius: radius, color: backgroundColor),
-      child: InkWell(
-        borderRadius: radius,
-        hoverColor: effectiveColor.withValues(alpha: 0.12),
-        splashColor: effectiveColor.withValues(alpha: 0.2),
-        mouseCursor: enabled && onTap != null
-            ? SystemMouseCursors.click
-            : SystemMouseCursors.basic,
-        onTap: enabled ? onTap : null,
-        child: Center(child: iconChild),
-      ),
+      borderRadius: radius,
+      backgroundColor: fill,
+      border: border,
+      hoverColor: effectiveColor.withValues(alpha: 0.12),
+      splashColor: effectiveColor.withValues(alpha: 0.2),
+      enabled: enabled,
+      onTap: enabled ? onTap : null,
+      child: Center(child: iconChild),
     );
 
     if (tooltip != null && tooltip!.isNotEmpty) {

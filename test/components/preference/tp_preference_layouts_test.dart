@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
+import '../../support/tp_test_widgets.dart';
 import 'package:shared_ui/shared_ui.dart';
 
 void main() {
@@ -129,7 +129,14 @@ void main() {
       ),
     );
     expect(find.byType(SingleChildScrollView), findsOneWidget);
-    expect(find.byType(FittedBox), findsNothing);
+    // Per-segment labels may scale down (fa9dc54); the control itself must not.
+    expect(
+      find.ancestor(
+        of: find.byType(TpSegmentedControl),
+        matching: find.byType(FittedBox),
+      ),
+      findsNothing,
+    );
     expect(find.byType(TpSegmentedControl), findsOneWidget);
   });
 

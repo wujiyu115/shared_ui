@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/tp_theme.dart';
 import '../popover/tp_popover.dart';
+import '../text/tp_ellipsis_text.dart';
 import 'tp_select_decoration.dart';
 import 'tp_select_item_filter.dart';
 import 'tp_select_menu_item_button.dart';
@@ -48,6 +49,7 @@ class TpSelect<T extends Object> extends StatefulWidget {
     this.headerMaxLines = 1,
     this.listItemMaxLines = 1,
     this.enabled = true,
+    this.hasError = false,
     this.onEmptyTap,
     this.closedHeaderPadding,
     this.expandedHeaderPadding,
@@ -63,6 +65,8 @@ class TpSelect<T extends Object> extends StatefulWidget {
     this.clearSearchOnClose = true,
     this.onSearchChanged,
     this.onHighlightChanged,
+    this.anchor,
+    this.overlayFillHeight = false,
   }) : assert(
          itemLabel != null || itemBuilder != null || listItemBuilder != null,
          'Provide itemLabel, itemBuilder, or listItemBuilder',
@@ -80,6 +84,9 @@ class TpSelect<T extends Object> extends StatefulWidget {
   final int headerMaxLines;
   final int listItemMaxLines;
   final bool enabled;
+
+  /// Draws the trigger border in the error color (validation feedback).
+  final bool hasError;
   final VoidCallback? onEmptyTap;
   final EdgeInsets? closedHeaderPadding;
   final EdgeInsets? expandedHeaderPadding;
@@ -115,6 +122,13 @@ class TpSelect<T extends Object> extends StatefulWidget {
   /// when the menu closes. Exit between rows does not clear (last hover sticks
   /// until another enter or close) so consumers can preview without flicker.
   final ValueChanged<T?>? onHighlightChanged;
+
+  /// When set, controls where the menu opens relative to the trigger.
+  final TpAnchorBase? anchor;
+
+  /// When true, the overlay panel uses a fixed [overlayHeight] (or theme default)
+  /// instead of shrinking to the option list.
+  final bool overlayFillHeight;
 
   @override
   State<TpSelect<T>> createState() => _TpSelectState<T>();
@@ -279,11 +293,10 @@ class _TpSelectState<T extends Object> extends State<TpSelect<T>> {
       return widget.itemBuilder!(context, item);
     }
     final key = widget.listItemKey?.call(item);
-    return Text(
+    return TpEllipsisText(
       widget.itemLabel!(item),
       key: key,
       maxLines: maxLines,
-      overflow: TextOverflow.ellipsis,
       style: style,
     );
   }
@@ -316,6 +329,7 @@ class _TpSelectState<T extends Object> extends State<TpSelect<T>> {
         TpSelectDecorations.themed(
           context,
           suffixIconSize: context.tpIconSizes.md,
+          hasError: widget.hasError,
         );
     final headerPadding =
         widget.closedHeaderPadding ?? kTpSelectClosedHeaderPadding;
@@ -357,22 +371,28 @@ class _TpSelectState<T extends Object> extends State<TpSelect<T>> {
       overlayVisible: _overlayWidth != null,
       padding: deco.menuPadding,
       decoration: deco.menuDecoration(),
-      anchor: const TpAnchor(
-        childAlignment: Alignment.topCenter,
-        overlayAlignment: Alignment.bottomCenter,
-        offset: Offset(0, 4),
-      ),
+      anchor:
+          widget.anchor ??
+          const TpAnchor(
+            childAlignment: Alignment.topCenter,
+            overlayAlignment: Alignment.bottomCenter,
+            offset: Offset(0, 4),
+          ),
       popover: (popoverContext) {
+        final panel = FocusScope(
+          autofocus: !_showsSearch,
+          child: _buildPopoverBody(
+            popoverContext,
+            deco: deco,
+            itemPadding: itemPadding,
+          ),
+        );
+        if (widget.overlayFillHeight) {
+          return SizedBox(height: maxHeight, child: panel);
+        }
         return ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxHeight),
-          child: FocusScope(
-            autofocus: !_showsSearch,
-            child: _buildPopoverBody(
-              popoverContext,
-              deco: deco,
-              itemPadding: itemPadding,
-            ),
-          ),
+          child: panel,
         );
       },
       child: MouseRegion(
@@ -387,6 +407,7 @@ class _TpSelectState<T extends Object> extends State<TpSelect<T>> {
             decoration: deco.buttonDecoration(
               menuOpen: isOpen,
               isHovering: _isHovering,
+              hasError: widget.hasError,
             ),
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -456,6 +477,7 @@ class _TpSelectState<T extends Object> extends State<TpSelect<T>> {
     // Short menus must shrink to content; otherwise ListView expands to the
     // overlay maxHeight and leaves empty space.
     final shrinkWrap =
+        !widget.overlayFillHeight &&
         widget.items.length <= _kTpSelectPlainListShrinkWrapMaxItems;
     return ListView.separated(
       shrinkWrap: shrinkWrap,

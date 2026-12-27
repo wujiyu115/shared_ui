@@ -9,6 +9,17 @@ import '../popover/tp_anchor.dart';
 /// Closes the currently open floating context menu, if any.
 VoidCallback? _activeFloatingContextMenuCloser;
 
+/// Whether a [showTpActionMenuOverlay] panel is currently on screen.
+bool get isTpActionMenuOpen => _activeFloatingContextMenuCloser != null;
+
+/// Dismisses the open action menu, if any. Returns whether a menu was closed.
+bool dismissTpActionMenuIfOpen() {
+  final closer = _activeFloatingContextMenuCloser;
+  if (closer == null) return false;
+  closer();
+  return true;
+}
+
 /// Shows a context menu overlay that only hit-tests the menu panel itself.
 ///
 /// Pointer events outside the panel pass through to widgets below (e.g. terminal),
@@ -33,12 +44,17 @@ Future<T?> showTpActionMenuOverlay<T>({
   final completer = Completer<T?>();
   final menuKey = GlobalKey();
   late OverlayEntry entry;
+  var entryInserted = false;
   var entryRemoved = false;
 
   void removeEntry() {
-    if (entryRemoved || !entry.mounted) return;
-    entry.remove();
+    // Do not gate on `entry.mounted`: a same-frame insert → dismiss (e.g. two
+    // nested onSecondaryTapDown handlers both hit the kPressTimeout deadline)
+    // removes the entry before its widget has built, when `mounted` is still
+    // false. Guard on whether we inserted instead, so the entry cannot orphan.
+    if (!entryInserted || entryRemoved) return;
     entryRemoved = true;
+    entry.remove();
   }
 
   void complete(T? value) {
@@ -64,6 +80,13 @@ Future<T?> showTpActionMenuOverlay<T>({
     }
   };
 
+  bool escapeHandler(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    if (event.logicalKey != LogicalKeyboardKey.escape) return false;
+    dismiss();
+    return true;
+  }
+
   entry = OverlayEntry(
     builder: (overlayContext) {
       return _FloatingContextMenuLayer(
@@ -79,9 +102,12 @@ Future<T?> showTpActionMenuOverlay<T>({
   );
 
   GestureBinding.instance.pointerRouter.addGlobalRoute(outsidePointerRoute);
+  HardwareKeyboard.instance.addHandler(escapeHandler);
   overlayState.insert(entry);
+  entryInserted = true;
 
   return completer.future.whenComplete(() {
+    HardwareKeyboard.instance.removeHandler(escapeHandler);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(
       outsidePointerRoute,
     );

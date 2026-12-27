@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
+import '../support/tp_test_widgets.dart';
 import 'package:shared_ui/shared_ui.dart';
 
 Widget _wrap({required Widget child}) {
@@ -102,6 +102,30 @@ void main() {
     expect(find.text('Section B Title'), findsOneWidget);
     expect(find.text('body-b'), findsOneWidget);
     expect(find.text('body-a'), findsNothing);
+  });
+
+  testWidgets('wide: nav is surfaceContainerLow over surface body', (
+    tester,
+  ) async {
+    await _pumpSized(tester, const Size(1200, 800), _navShell());
+
+    final scheme = Theme.of(
+      tester.element(find.byType(TpDialogNavShell)),
+    ).colorScheme;
+
+    final navBox = tester
+        .widgetList<Container>(find.byType(Container))
+        .map((c) => c.decoration)
+        .whereType<BoxDecoration>()
+        .firstWhere((d) => d.color == scheme.surfaceContainerLow);
+    expect(navBox.color, scheme.surfaceContainerLow);
+
+    final bodyFill = tester
+        .widgetList<ColoredBox>(find.byType(ColoredBox))
+        .map((c) => c.color)
+        .where((c) => c == scheme.surface)
+        .toList();
+    expect(bodyFill, isNotEmpty);
   });
 
   testWidgets('narrow: nav then detail; back; leading dismisses dialog', (

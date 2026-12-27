@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
+import '../../support/tp_test_widgets.dart';
 import 'package:shared_ui/shared_ui.dart';
 
 Widget _wrap({
@@ -114,6 +114,34 @@ void main() {
       decoration.color,
       themeData.sidebarTheme.insetBackgroundColor ?? scheme.surface,
     );
+  });
+
+  testWidgets('TpSidebarTrigger selected uses menu_open and selected chrome', (
+    tester,
+  ) async {
+    final scheme = ColorScheme.fromSeed(seedColor: Colors.teal);
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(size: Size(400, 800)),
+        child: MaterialApp(
+          theme: ThemeData(colorScheme: scheme, useMaterial3: true),
+          home: TpTheme(
+            data: TpThemeData.fromColorScheme(scheme, scale: 1.0),
+            child: TpSidebarProvider(
+              defaultOpen: false,
+              child: const Scaffold(
+                body: TpSidebarTrigger(selected: true),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byIcon(Icons.menu_open), findsOneWidget);
+    final button = tester.widget<TpIconButton>(find.byType(TpIconButton));
+    expect(button.selected, isTrue);
+    expect(button.icon, Icons.menu_open);
   });
 
   testWidgets('Rail drag resizes expanded sidebar width', (tester) async {

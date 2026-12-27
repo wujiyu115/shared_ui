@@ -2,18 +2,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'tp_token_edit.dart';
 import 'tp_token_palette.dart';
 
-/// Visual bleed on the left only; right edge stays at the layout token end.
+/// Visual bleed used by legacy [tpTokenPillWidth] callers.
 const double tpTokenPillLeftBleed = 4;
-
-/// Inner horizontal inset reserved when measuring chip chrome (legacy).
-const double tpTokenPillHorizontalPadding = 6;
 
 List<InlineSpan> buildTpTokenMirrorLayoutSpans({
   required String text,
   required TextStyle baseStyle,
-  required RegExp tokenPattern,
+  required List<TpTokenRange> tokenRanges,
   ColorScheme? colorScheme,
   TpTokenPaletteResolver? resolvePalette,
 }) {
@@ -21,13 +19,14 @@ List<InlineSpan> buildTpTokenMirrorLayoutSpans({
 
   final spans = <InlineSpan>[];
   var start = 0;
-  for (final match in tokenPattern.allMatches(text)) {
-    if (match.start > start) {
+  for (final range in tokenRanges) {
+    if (range.start < start || range.end > text.length) continue;
+    if (range.start > start) {
       spans.add(
-        TextSpan(text: text.substring(start, match.start), style: baseStyle),
+        TextSpan(text: text.substring(start, range.start), style: baseStyle),
       );
     }
-    final token = match.group(0)!;
+    final token = text.substring(range.start, range.end);
     final foreground = (colorScheme != null && resolvePalette != null)
         ? resolvePalette(token, colorScheme).foreground
         : (baseStyle.color ?? Colors.black);
@@ -39,7 +38,7 @@ List<InlineSpan> buildTpTokenMirrorLayoutSpans({
         style: baseStyle.copyWith(color: foreground),
       ),
     );
-    start = match.end;
+    start = range.end;
   }
   if (start < text.length) {
     spans.add(TextSpan(text: text.substring(start), style: baseStyle));
@@ -78,29 +77,34 @@ List<Widget> buildTpTokenPillOverlays({
   required TextStyle baseStyle,
   required ColorScheme colorScheme,
   required TextPainter painter,
-  required RegExp tokenPattern,
+  required List<TpTokenRange> tokenRanges,
   required TpTokenPaletteResolver resolvePalette,
 }) {
   final overlays = <Widget>[];
-  for (final match in tokenPattern.allMatches(text)) {
-    final token = match.group(0)!;
+  for (final range in tokenRanges) {
+    if (range.start < 0 || range.end > text.length || range.end <= range.start) {
+      continue;
+    }
+    final token = text.substring(range.start, range.end);
     final palette = resolvePalette(token, colorScheme);
     final boxes = painter.getBoxesForSelection(
-      TextSelection(baseOffset: match.start, extentOffset: match.end),
+      TextSelection(baseOffset: range.start, extentOffset: range.end),
     );
     if (boxes.isEmpty) continue;
 
     for (final box in boxes) {
       overlays.add(
         Positioned(
-          left: box.left - tpTokenPillLeftBleed,
+          left: box.left,
           top: box.top + 1,
-          width: tpTokenPillWidth(box.right - box.left),
+          width: box.right - box.left,
           height: box.bottom - box.top - 2,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: palette.background,
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(
+                math.max(0, box.bottom - box.top - 2) / 2,
+              ),
             ),
           ),
         ),
@@ -110,6 +114,14 @@ List<Widget> buildTpTokenPillOverlays({
   return overlays;
 }
 
+/// Extra background to the right of a chip label.
+///
+/// Extends into following whitespace (stopping just before the next glyph), or
+/// into the end-of-text / end-of-line margin. Never paints under a following
+/// glyph — that would make ordinary text look like part of the chip.
+double _lineX(TextPainter painter, int offset) =>
+    painter.getOffsetForCaret(TextPosition(offset: offset), Rect.zero).dx;
+
 /// Decorative mirror of text with inline token chips (sits under the TextField).
 class TpTokenChipMirror extends StatelessWidget {
   const TpTokenChipMirror({
@@ -117,7 +129,7 @@ class TpTokenChipMirror extends StatelessWidget {
     required this.baseStyle,
     required this.minLines,
     required this.maxLines,
-    required this.tokenPattern,
+    required this.tokenRanges,
     required this.resolvePalette,
     this.scrollOffset = 0,
     this.expands = false,
@@ -130,7 +142,7 @@ class TpTokenChipMirror extends StatelessWidget {
   final int maxLines;
   final double scrollOffset;
   final bool expands;
-  final RegExp tokenPattern;
+  final List<TpTokenRange> tokenRanges;
   final TpTokenPaletteResolver resolvePalette;
 
   @override
@@ -146,7 +158,7 @@ class TpTokenChipMirror extends StatelessWidget {
         final layoutSpans = buildTpTokenMirrorLayoutSpans(
           text: text,
           baseStyle: baseStyle,
-          tokenPattern: tokenPattern,
+          tokenRanges: tokenRanges,
           colorScheme: cs,
           resolvePalette: resolvePalette,
         );
@@ -178,7 +190,7 @@ class TpTokenChipMirror extends StatelessWidget {
                 baseStyle: baseStyle,
                 colorScheme: cs,
                 painter: painter,
-                tokenPattern: tokenPattern,
+                tokenRanges: tokenRanges,
                 resolvePalette: resolvePalette,
               ),
               Text.rich(

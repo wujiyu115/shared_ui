@@ -21,23 +21,37 @@ void main() {
     expect(mapped, lessThan(osBaseline));
   });
 
-  test('resolveIconMultiplier dampens user preset delta', () {
+  test('resolveIconMultiplier tracks in-app text-size delta 1:1', () {
     const baseline = 1.0;
     const comfy = 1.15;
     final mapped = TpIconSizes.resolveIconMultiplier(
       effectiveTextMultiplier: comfy,
       textBaseline: baseline,
     );
-    final linearMapped = TpIconSizes.baselineScale * comfy;
-    expect(
-      mapped,
-      closeTo(
-        TpIconSizes.baselineScale *
-            (1.0 + (comfy - 1.0) * TpIconSizes.userScaleTracking),
-        0.001,
-      ),
+    expect(mapped, TpIconSizes.baselineScale * comfy);
+  });
+
+  test('iconSizeForTextFontSize strips OS baseline on high-DPI', () {
+    const dpr = 1.5;
+    const textBase = 16.0;
+    final paired = TpIconSizes.iconSizeForTextFontSize(
+      textBase * dpr,
+      textBaseAtScale1: textBase,
+      textBaseline: dpr,
     );
-    expect(mapped, lessThan(linearMapped));
+    expect(paired, TpIconSizes.mdBase * TpIconSizes.baselineScale);
+  });
+
+  test('iconSizeForTextFontSize tracks in-app label growth', () {
+    const fontSize = 19.2;
+    final icon = TpIconSizes.iconSizeForTextFontSize(
+      fontSize,
+      textBaseAtScale1: 16,
+    );
+    expect(
+      icon / fontSize,
+      (TpIconSizes.mdBase * TpIconSizes.baselineScale) / 16,
+    );
   });
 
   test('iconTheme uses md × scale and tpIcon color', () {

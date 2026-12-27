@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/tp_text_styles.dart';
 import '../../theme/tp_theme.dart';
+import '../hover/tp_hover.dart';
 import '../icon_button/tp_icon_button.dart';
 import 'tp_dialog_mobile_nav_bar.dart';
 
@@ -238,38 +239,41 @@ class _NavTile extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: _itemGap),
-      child: Material(
-        color: selected ? cs.primaryContainer : Colors.transparent,
+      child: TpHover(
+        backgroundColor: selected ? cs.primaryContainer : Colors.transparent,
+        // Pre-blend is redundant with [TpHover] compositing the tint over the
+        // resting fill; kept so selected chrome stays explicit at the call site.
+        hoverColor: Color.alphaBlend(
+          cs.onSurface.withValues(alpha: 0.06),
+          selected ? cs.primaryContainer : Colors.transparent,
+        ),
         borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: SizedBox(
-            height: _height,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: _horizontalPadding,
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    icon,
-                    size: iconSizes.md,
-                    color: selected ? selectedFg : muted,
-                  ),
-                  const SizedBox(width: _iconLabelGap),
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: styles.md.copyWith(
-                        color: selected ? selectedFg : normalFg,
-                      ),
+        onTap: onTap,
+        child: SizedBox(
+          height: _height,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: _horizontalPadding,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  icon,
+                  size: iconSizes.md,
+                  color: selected ? selectedFg : muted,
+                ),
+                const SizedBox(width: _iconLabelGap),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: styles.md.copyWith(
+                      color: selected ? selectedFg : normalFg,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -297,62 +301,69 @@ class _BodyPane extends StatelessWidget {
     final styles = TpTextStyles.of(context);
     final spacing = context.tpSpacing;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          // Match pre-NavShell WorkspaceHubTitleBar / SplitShell insets
-          // (24–28), not denser tpSpacing.lg tops that felt cramped.
-          padding: const EdgeInsets.fromLTRB(24, 28, 16, 20),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: styles.lgSemiboldSnugColored(cs.onSurface),
-                    ),
-                    if (subtitle.isNotEmpty) ...[
-                      SizedBox(height: spacing.xs),
-                      Text(
-                        subtitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: styles.mutedMd,
-                      ),
-                    ],
-                  ],
+    // Page surface against the nav rail's surfaceContainerLow — same nesting
+    // as pre-NavShell settings (workspacePage vs workspaceSubtleSurface).
+    return ColoredBox(
+      color: cs.surface,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            // Match pre-NavShell WorkspaceHubTitleBar / SplitShell insets
+            // (24–28), not denser tpSpacing.lg tops that felt cramped.
+            padding: const EdgeInsets.fromLTRB(24, 28, 16, 20),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: cs.outlineVariant.withValues(alpha: 0.5),
                 ),
               ),
-              SizedBox(width: spacing.sm),
-              TpIconButton(
-                icon: Icons.close_rounded,
-                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                compact: true,
-                color: cs.onSurfaceVariant,
-                onTap: onClose,
-              ),
-            ],
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: styles.lgSemiboldSnugColored(cs.onSurface),
+                      ),
+                      if (subtitle.isNotEmpty) ...[
+                        SizedBox(height: spacing.xs),
+                        Text(
+                          subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: styles.mutedMd,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                SizedBox(width: spacing.sm),
+                TpIconButton(
+                  icon: Icons.close_rounded,
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                  compact: true,
+                  color: cs.onSurfaceVariant,
+                  onTap: onClose,
+                ),
+              ],
+            ),
           ),
-        ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 20, 28, 24),
-            child: child,
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 20, 28, 24),
+              child: child,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -452,40 +463,37 @@ class _NarrowNavCard extends StatelessWidget {
                 endIndent: spacing.lg,
                 color: cs.outlineVariant.withValues(alpha: 0.45),
               ),
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => onSelect(index),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: spacing.lg,
-                    vertical: spacing.md + 2,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        entry.icon,
-                        size: iconSizes.md,
-                        color: cs.onSurface,
-                      ),
-                      SizedBox(width: spacing.md),
-                      Expanded(
-                        child: Text(
-                          entry.navLabel(context),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TpTextStyles.of(context).md.copyWith(
-                            color: cs.onSurface.withValues(alpha: 0.88),
-                          ),
+            TpHover(
+              onTap: () => onSelect(index),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: spacing.lg,
+                  vertical: spacing.md + 2,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      entry.icon,
+                      size: iconSizes.md,
+                      color: cs.onSurface,
+                    ),
+                    SizedBox(width: spacing.md),
+                    Expanded(
+                      child: Text(
+                        entry.navLabel(context),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TpTextStyles.of(context).md.copyWith(
+                          color: cs.onSurface.withValues(alpha: 0.88),
                         ),
                       ),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: iconSizes.lg,
-                        color: cs.onSurfaceVariant.withValues(alpha: 0.55),
-                      ),
-                    ],
-                  ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: iconSizes.lg,
+                      color: cs.onSurfaceVariant.withValues(alpha: 0.55),
+                    ),
+                  ],
                 ),
               ),
             ),

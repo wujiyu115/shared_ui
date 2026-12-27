@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../action_menu/tp_text_selection_context_menu.dart';
 import '../popover/tp_anchor.dart';
 import '../popover/tp_portal.dart';
 import 'tp_token_chip_mirror.dart';
 import 'tp_token_edit.dart';
 import 'tp_token_palette.dart';
 
-/// Multiline text field that renders [tokenPattern] matches as inline chips.
+/// Multiline text field that renders [tokenRanges] as inline chips.
 ///
 /// When the text has no token matches, this is a normal opaque [TextField] (no
 /// mirror). With matches, the editable layer uses transparent glyphs and a
@@ -21,7 +22,7 @@ import 'tp_token_palette.dart';
 /// Ctrl/Cmd+Shift+Z still work when Flutter's 500ms [UndoHistory] throttle
 /// would otherwise discard redo.
 ///
-/// Callers must supply [tokenPattern] and [resolveTokenPalette]; the package
+/// Callers must supply [tokenRanges] and [resolveTokenPalette]; the package
 /// does not ship product-specific compose token defaults.
 class TpTokenTextField extends StatefulWidget {
   const TpTokenTextField({
@@ -33,7 +34,7 @@ class TpTokenTextField extends StatefulWidget {
     required this.textStyle,
     required this.hintStyle,
     required this.cursorColor,
-    required this.tokenPattern,
+    required this.tokenRanges,
     required this.resolveTokenPalette,
     this.minLines = 3,
     this.maxLines = 6,
@@ -45,6 +46,8 @@ class TpTokenTextField extends StatefulWidget {
     this.fieldKey,
     this.selectionColor,
     this.undoController,
+    this.contextMenuBuilder,
+    this.selectionControls,
     super.key,
   });
 
@@ -57,7 +60,7 @@ class TpTokenTextField extends StatefulWidget {
   final TextStyle hintStyle;
   final Color cursorColor;
   final Color? selectionColor;
-  final RegExp tokenPattern;
+  final List<TpTokenRange> tokenRanges;
   final TpTokenPaletteResolver resolveTokenPalette;
   final int minLines;
   final int maxLines;
@@ -71,6 +74,13 @@ class TpTokenTextField extends StatefulWidget {
   final FocusOnKeyEventCallback? onKeyEvent;
   final GlobalKey? fieldKey;
   final UndoHistoryController? undoController;
+
+  /// Overrides the right-click / selection context toolbar. Defaults to the
+  /// Tp action menu ([buildTpTextFieldContextMenu]).
+  final EditableTextContextMenuBuilder? contextMenuBuilder;
+
+  /// Custom text-selection controls for the underlying [TextField].
+  final TextSelectionControls? selectionControls;
 
   @override
   State<TpTokenTextField> createState() => _TpTokenTextFieldState();
@@ -195,12 +205,60 @@ class _TpTokenTextFieldState extends State<TpTokenTextField> {
       return KeyEventResult.ignored;
     }
 
+    // Arrow keys treat a token as one unit: right from its start lands after
+    // it, left from its end lands before it. Shift extends the selection over
+    // the whole token instead of stepping inside it.
+    if (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
+        event.logicalKey == LogicalKeyboardKey.arrowRight) {
+      final keyboard = HardwareKeyboard.instance;
+      if (!keyboard.isControlPressed &&
+          !keyboard.isMetaPressed &&
+          !keyboard.isAltPressed) {
+        final selection = widget.controller.selection;
+        if (selection.isValid) {
+          final extend = keyboard.isShiftPressed;
+          final text = widget.controller.text;
+          if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+            final token = tpTokenRangeForArrowLeft(
+              widget.tokenRanges,
+              text,
+              selection.extentOffset,
+            );
+            if (token != null) {
+              widget.controller.selection = TextSelection(
+                baseOffset: extend ? selection.baseOffset : token.start,
+                extentOffset: token.start,
+              );
+              return KeyEventResult.handled;
+            }
+          } else {
+            final token = tpTokenRangeForArrowRight(
+              widget.tokenRanges,
+              text,
+              selection.extentOffset,
+            );
+            if (token != null) {
+              final separatorEnd = tpTokenTrailingSeparatorEnd(text, token.end);
+              final target = extend && selection.extentOffset < token.end
+                  ? token.end
+                  : separatorEnd;
+              widget.controller.selection = TextSelection(
+                baseOffset: extend ? selection.baseOffset : target,
+                extentOffset: target,
+              );
+              return KeyEventResult.handled;
+            }
+          }
+        }
+      }
+    }
+
     // Apply whole-token deletes ourselves and keep a redo pair. Flutter's
     // UndoHistory 500ms throttle drops redo when undo lands before commit.
     if (event.logicalKey == LogicalKeyboardKey.backspace) {
       final updated = applyTpTokenBackspace(
         widget.controller.value,
-        widget.tokenPattern,
+        widget.tokenRanges,
       );
       if (updated != null) {
         _commitTokenEdit(before: widget.controller.value, after: updated);
@@ -210,7 +268,7 @@ class _TpTokenTextFieldState extends State<TpTokenTextField> {
     if (event.logicalKey == LogicalKeyboardKey.delete) {
       final updated = applyTpTokenDelete(
         widget.controller.value,
-        widget.tokenPattern,
+        widget.tokenRanges,
       );
       if (updated != null) {
         _commitTokenEdit(before: widget.controller.value, after: updated);
@@ -332,7 +390,7 @@ class _TpTokenTextFieldState extends State<TpTokenTextField> {
 
   Widget _buildEditorStack(Color selectionColor) {
     final text = widget.controller.text;
-    final showChipMirror = widget.tokenPattern.hasMatch(text);
+    final showChipMirror = widget.tokenRanges.isNotEmpty;
 
     // Always keep two Stack slots so toggling the mirror never shifts the
     // TextField from index 1 → 0 (that remounts EditableText and can kill IME).
@@ -351,7 +409,7 @@ class _TpTokenTextFieldState extends State<TpTokenTextField> {
                   maxLines: widget.expands ? 100 : widget.maxLines,
                   expands: widget.expands,
                   scrollOffset: scrollOffset,
-                  tokenPattern: widget.tokenPattern,
+                  tokenRanges: widget.tokenRanges,
                   resolvePalette: widget.resolveTokenPalette,
                 );
               },
@@ -394,6 +452,9 @@ class _TpTokenTextFieldState extends State<TpTokenTextField> {
               minLines: widget.expands ? null : widget.minLines,
               maxLines: widget.expands ? null : widget.maxLines,
               enabled: widget.enabled,
+              contextMenuBuilder:
+                  widget.contextMenuBuilder ?? buildTpTextFieldContextMenu,
+              selectionControls: widget.selectionControls,
               onChanged: (value) {
                 if (!_applyingTokenHistory) {
                   _clearTokenHistory();
